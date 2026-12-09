@@ -1,0 +1,50 @@
+{
+  "name": "lumendrop",
+  "version": "1.0.0",
+  "license": "MIT",
+  "description": "Open-source MilkDrop WebGL2/WebGPU music visualizer with FSR-style upscaling, frame generation, shader lyrics, and video export.",
+  "author": "rbinarao618@gmail.com",
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "tsx server.ts",
+    "start": "node server.ts",
+    "build": "vite build",
+    "preview": "vite preview",
+    "desktop:dev": "npx electron . --dev",
+    "desktop:run": "npm run build && npx electron .",
+    "desktop:ubuntu": "npm run build && npx electron-builder --linux deb AppImage --config electron-builder.json",
+    "desktop:pack": "npm run build && npx electron-builder --config electron-builder.json",
+    "clean": "rm -rf dist release server.js",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@google/genai": "^2.4.0",
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/qrcode": "^1.5.6",
+    "@vitejs/plugin-react": "^6.1.1",
+    "butterchurn": "^2.6.7",
+    "butterchurn-presets": "^2.4.7",
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2",
+    "lucide-react": "^0.546.0",
+    "motion": "^12.23.24",
+    "peerjs": "^1.5.5",
+    "qrcode": "^1.5.4",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
+    "vite": "^8.3.0"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "autoprefixer": "^10.4.21",
+    "esbuild": "^0.25.0",
+    "tailwindcss": "^4.3.3",
+    "tsx": "^4.21.0",
+    "typescript": "^7.0.2",
+    "vite-plugin-pwa": "^2.0.0"
+  }
+}

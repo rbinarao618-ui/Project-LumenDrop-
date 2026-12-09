@@ -1,0 +1,13 @@
+[Desktop Entry]
+Name=LumenDrop
+Comment=MilkDrop WebGL2/WebGPU Music Visualizer & Video Exporter
+GenericName=Music Visualizer
+Exec=lumendrop %U
+Icon=lumendrop
+Terminal=false
+Type=Application
+Categories=AudioVideo;Audio;Music;Player;
+Keywords=music;visualizer;milkdrop;lyrics;shaders;audio;
+StartupNotify=true
+StartupWMClass=LumenDrop
+MimeType=audio/mpeg;audio/wav;audio/flac;audio/ogg;audio/mp4;audio/aac;audio/opus;audio/webm;text/plain;

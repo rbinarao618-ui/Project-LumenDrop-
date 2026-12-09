@@ -1,0 +1,6 @@
+{
+  "name": "LumenDrop",
+  "description": "Mobile-friendly MilkDrop WebGL music visualizer with synchronized audio and video export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

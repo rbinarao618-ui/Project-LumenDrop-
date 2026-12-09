@@ -1,0 +1,63 @@
+{
+  "appId": "org.lumendrop.visualizer",
+  "productName": "LumenDrop",
+  "copyright": "Copyright © 2026 LumenDrop Contributors (MIT)",
+  "directories": {
+    "output": "release"
+  },
+  "files": [
+    "dist/**/*",
+    "electron/**/*",
+    "public/pwa-512x512.png",
+    "package.json"
+  ],
+  "fileAssociations": [
+    { "ext": "mp3", "name": "MP3 Audio", "role": "Viewer" },
+    { "ext": "wav", "name": "WAV Audio", "role": "Viewer" },
+    { "ext": "flac", "name": "FLAC Audio", "role": "Viewer" },
+    { "ext": "ogg", "name": "OGG Audio", "role": "Viewer" },
+    { "ext": "m4a", "name": "M4A Audio", "role": "Viewer" },
+    { "ext": "aac", "name": "AAC Audio", "role": "Viewer" },
+    { "ext": "opus", "name": "Opus Audio", "role": "Viewer" },
+    { "ext": "webm", "name": "WebM Audio", "role": "Viewer" },
+    { "ext": "lrc", "name": "Synced Lyrics", "role": "Viewer" }
+  ],
+  "win": {
+    "target": ["nsis", "portable"],
+    "icon": "public/pwa-512x512.png"
+  },
+  "mac": {
+    "category": "public.app-category.music",
+    "target": ["dmg", "zip"],
+    "icon": "public/pwa-512x512.png"
+  },
+  "linux": {
+    "category": "AudioVideo",
+    "target": ["deb", "AppImage", "tar.gz"],
+    "icon": "public/pwa-512x512.png",
+    "maintainer": "LumenDrop Contributors <rbinarao618@gmail.com>",
+    "synopsis": "MilkDrop WebGL2/WebGPU music visualizer for Ubuntu & Linux",
+    "desktop": {
+      "entry": {
+        "Name": "LumenDrop",
+        "Comment": "MilkDrop music visualizer with FSR-style upscaling, shader lyrics, and video export",
+        "StartupWMClass": "LumenDrop",
+        "Categories": "AudioVideo;Audio;Music;Player;",
+        "MimeType": "audio/mpeg;audio/wav;audio/flac;audio/ogg;audio/mp4;audio/aac;audio/opus;audio/webm;text/plain;"
+      }
+    }
+  },
+  "deb": {
+    "packageCategory": "sound",
+    "priority": "optional",
+    "depends": [
+      "libgtk-3-0",
+      "libnotify4",
+      "libnss3",
+      "libxss1",
+      "libxtst6",
+      "xdg-utils",
+      "libasound2 | libasound2t64"
+    ]
+  }
+}
