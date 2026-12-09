@@ -32,6 +32,28 @@ let cachedFullCatalog: PresetEntry[] | null = null;
 let staticPresetIndexByName: Map<string, number> | null = null;
 const presetDataCache = new Map<string, ButterchurnPresetData>();
 const inFlightPresetFetches = new Map<string, Promise<ButterchurnPresetData>>();
+let backendApiUnavailable = false;
+
+export function shouldSkipBackendApi(): boolean {
+  if (backendApiUnavailable) return true;
+  if (typeof window === 'undefined') return true;
+  if (window.location.protocol === 'file:') return true;
+  const host = window.location.hostname.toLowerCase();
+  if (
+    host.endsWith('.github.io') ||
+    host.endsWith('.gitlab.io') ||
+    host.endsWith('.pages.dev') ||
+    host.endsWith('.netlify.app') ||
+    host.endsWith('.vercel.app')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function markBackendApiUnavailable(): void {
+  backendApiUnavailable = true;
+}
 
 function isJsonResponse(response: Response): boolean {
   const ct = response.headers.get('content-type') || '';
@@ -73,24 +95,28 @@ export async function loadFullPresetCatalog(): Promise<PresetEntry[]> {
   // Ensure core presets are seeded in presetDataCache
   const corePresets = loadSortedPresets();
 
-  // 1. Try Express API (dev / full-stack Node mode)
-  try {
-    const response = await fetch('/api/presets');
-    if (response.ok && isJsonResponse(response)) {
-      const payload = (await response.json()) as { names?: string[] };
-      if (Array.isArray(payload.names) && payload.names.length > 0) {
-        const sortedNames = [...payload.names].sort((a, b) =>
-          a.localeCompare(b, undefined, { sensitivity: 'base' })
-        );
-        cachedFullCatalog = sortedNames.map((name) => ({
-          name,
-          data: presetDataCache.get(name) ?? ({} as ButterchurnPresetData),
-        }));
-        return cachedFullCatalog;
+  // 1. Try Express API (dev / full-stack Node mode) when not on known static hosting
+  if (!shouldSkipBackendApi()) {
+    try {
+      const response = await fetch('/api/presets');
+      if (response.ok && isJsonResponse(response)) {
+        const payload = (await response.json()) as { names?: string[] };
+        if (Array.isArray(payload.names) && payload.names.length > 0) {
+          const sortedNames = [...payload.names].sort((a, b) =>
+            a.localeCompare(b, undefined, { sensitivity: 'base' })
+          );
+          cachedFullCatalog = sortedNames.map((name) => ({
+            name,
+            data: presetDataCache.get(name) ?? ({} as ButterchurnPresetData),
+          }));
+          return cachedFullCatalog;
+        }
       }
+      markBackendApiUnavailable();
+    } catch {
+      markBackendApiUnavailable();
+      // Fall back to static GitHub Pages presets manifest
     }
-  } catch {
-    // Fall back to static GitHub Pages presets manifest
   }
 
   // 2. Try static GitHub Pages presets manifest (./presets/index.json)
@@ -181,15 +207,19 @@ export async function loadPresetData(name: string): Promise<ButterchurnPresetDat
       return data;
     }
 
-    try {
-      const response = await fetch(`/api/presets/item?name=${encodeURIComponent(name)}`);
-      if (response.ok && isJsonResponse(response)) {
-        const data = (await response.json()) as ButterchurnPresetData;
-        presetDataCache.set(name, data);
-        return data;
+    if (!shouldSkipBackendApi()) {
+      try {
+        const response = await fetch(`/api/presets/item?name=${encodeURIComponent(name)}`);
+        if (response.ok && isJsonResponse(response)) {
+          const data = (await response.json()) as ButterchurnPresetData;
+          presetDataCache.set(name, data);
+          return data;
+        }
+        markBackendApiUnavailable();
+      } catch {
+        markBackendApiUnavailable();
+        // Fall through to static index check
       }
-    } catch {
-      // Fall through to static index check
     }
 
     if (!staticPresetIndexByName) {

@@ -10,6 +10,10 @@ import {
   type TextAnimatorConfig,
   type TrackMetadata,
 } from '../types/visualizer';
+import {
+  markBackendApiUnavailable,
+  shouldSkipBackendApi,
+} from '../utils/butterchurnLoader';
 import { searchLyricsStaticFallback } from '../utils/clientLyricsFallback';
 import { parseLrc, parsePlainLyrics } from '../utils/lrcParser';
 
@@ -131,26 +135,31 @@ export function useLyrics({ track, duration }: UseLyricsProps): LyricsControls {
 
       try {
         let results: LyricsCandidate[] | null = null;
-        try {
-          const url = new URL('/api/lyrics/search', window.location.origin);
-          url.searchParams.set('q', trimmed);
-          if (params.title) url.searchParams.set('title', params.title);
-          if (params.artist) url.searchParams.set('artist', params.artist);
-          if (params.album) url.searchParams.set('album', params.album);
-          if (params.source) url.searchParams.set('source', params.source);
-          if (params.duration && params.duration > 0) {
-            url.searchParams.set('duration', String(Math.round(params.duration)));
-          }
+        if (!shouldSkipBackendApi()) {
+          try {
+            const url = new URL('/api/lyrics/search', window.location.origin);
+            url.searchParams.set('q', trimmed);
+            if (params.title) url.searchParams.set('title', params.title);
+            if (params.artist) url.searchParams.set('artist', params.artist);
+            if (params.album) url.searchParams.set('album', params.album);
+            if (params.source) url.searchParams.set('source', params.source);
+            if (params.duration && params.duration > 0) {
+              url.searchParams.set('duration', String(Math.round(params.duration)));
+            }
 
-          const res = await fetch(url.toString(), { signal: controller.signal });
-          const contentType = res.headers.get('content-type') || '';
-          if (res.ok && contentType.includes('application/json')) {
-            const data = (await res.json()) as { results?: LyricsCandidate[] };
-            results = Array.isArray(data.results) ? data.results : [];
+            const res = await fetch(url.toString(), { signal: controller.signal });
+            const contentType = res.headers.get('content-type') || '';
+            if (res.ok && contentType.includes('application/json')) {
+              const data = (await res.json()) as { results?: LyricsCandidate[] };
+              results = Array.isArray(data.results) ? data.results : [];
+            } else {
+              markBackendApiUnavailable();
+            }
+          } catch (err) {
+            if ((err as Error).name === 'AbortError') throw err;
+            markBackendApiUnavailable();
+            // Fall back to direct browser CORS search (static GitHub Pages hosting)
           }
-        } catch (err) {
-          if ((err as Error).name === 'AbortError') throw err;
-          // Fall back to direct browser CORS search (static GitHub Pages hosting)
         }
 
         if (results === null) {

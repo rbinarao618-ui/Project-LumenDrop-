@@ -77,53 +77,55 @@ export function loadPeerJs(): Promise<PeerConstructor> {
     return loadingPromise;
   }
 
-  loadingPromise = new Promise<PeerConstructor>((resolve, reject) => {
-    const existing = document.querySelector<HTMLScriptElement>(`script[src="${PEERJS_CDN_URL}"]`);
-    if (existing) {
-      existing.addEventListener('load', () => {
+  loadingPromise = (async () => {
+    try {
+      const mod = await import('peerjs');
+      const Ctor = (mod.default ?? mod.Peer) as unknown as PeerConstructor | undefined;
+      if (typeof Ctor === 'function') {
+        window.Peer = Ctor;
+        return Ctor;
+      }
+    } catch {
+      // Fall back to CDN script injection if module import is blocked
+    }
+
+    return await new Promise<PeerConstructor>((resolve, reject) => {
+      const existing = document.querySelector<HTMLScriptElement>(`script[src="${PEERJS_CDN_URL}"]`);
+      if (existing) {
+        existing.addEventListener('load', () => {
+          if (typeof window.Peer === 'function') {
+            resolve(window.Peer);
+          } else {
+            loadingPromise = null;
+            reject(new Error('PeerJS failed to initialize.'));
+          }
+        });
+        existing.addEventListener('error', () => {
+          loadingPromise = null;
+          reject(new Error('Unable to load PeerJS.'));
+        });
+        return;
+      }
+
+      const script = document.createElement('script');
+      script.src = PEERJS_CDN_URL;
+      script.async = true;
+      script.crossOrigin = 'anonymous';
+      script.onload = () => {
         if (typeof window.Peer === 'function') {
           resolve(window.Peer);
         } else {
           loadingPromise = null;
-          reject(new Error('PeerJS failed to initialize.'));
+          reject(new Error('PeerJS did not expose window.Peer.'));
         }
-      });
-      existing.addEventListener('error', () => {
+      };
+      script.onerror = () => {
         loadingPromise = null;
-        reject(new Error('Unable to load PeerJS from unpkg.com.'));
-      });
-      return;
-    }
-
-    const script = document.createElement('script');
-    script.src = PEERJS_CDN_URL;
-    script.async = true;
-    script.crossOrigin = 'anonymous';
-    script.onload = () => {
-      if (typeof window.Peer === 'function') {
-        resolve(window.Peer);
-      } else {
-        loadingPromise = null;
-        reject(new Error('PeerJS did not expose window.Peer.'));
-      }
-    };
-    script.onerror = async () => {
-      loadingPromise = null;
-      try {
-        const mod = await import('peerjs');
-        const Ctor = (mod.default ?? mod.Peer) as unknown as PeerConstructor | undefined;
-        if (typeof Ctor === 'function') {
-          window.Peer = Ctor;
-          resolve(Ctor);
-          return;
-        }
-      } catch {
-        // Ignore fallback error
-      }
-      reject(new Error('Unable to load PeerJS from https://unpkg.com.'));
-    };
-    document.head.appendChild(script);
-  });
+        reject(new Error('Unable to load PeerJS.'));
+      };
+      document.head.appendChild(script);
+    });
+  })();
 
   return loadingPromise;
 }

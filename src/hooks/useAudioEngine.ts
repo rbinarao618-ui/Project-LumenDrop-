@@ -180,19 +180,25 @@ export function useAudioEngine(): AudioEngineControls {
       monitorGainRef.current = monitorGain;
     }
 
-    if (!mediaDestRef.current) {
-      mediaDestRef.current = ctx.createMediaStreamDestination();
+    if (!mediaDestRef.current && typeof ctx.createMediaStreamDestination === 'function') {
+      try {
+        mediaDestRef.current = ctx.createMediaStreamDestination();
+      } catch {
+        mediaDestRef.current = null;
+      }
     }
 
     if (!sourceNodeRef.current) {
       const source = ctx.createMediaElementSource(audio);
       source.connect(analyserTapRef.current);
       source.connect(monitorGainRef.current);
-      source.connect(mediaDestRef.current);
+      if (mediaDestRef.current) {
+        source.connect(mediaDestRef.current);
+      }
       sourceNodeRef.current = source;
     }
 
-    return mediaDestRef.current.stream;
+    return mediaDestRef.current?.stream ?? null;
   }, [isMuted, volume]);
 
   // Keep monitor gain synced with mute/volume state without altering recorded stream level

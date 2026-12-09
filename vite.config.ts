@@ -16,7 +16,7 @@ export default defineConfig(({command}) => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png'],
+        includeAssets: [],
         manifest: {
           name: 'LumenDrop — Music Visualizer',
           short_name: 'LumenDrop',
@@ -61,9 +61,11 @@ export default defineConfig(({command}) => {
             },
           ],
         },
+        includeManifestIcons: false,
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+          globIgnores: ['presets/**/*', '404.html'],
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
             {
