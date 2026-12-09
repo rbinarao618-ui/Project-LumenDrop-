@@ -1,6 +1,7 @@
 {
   "appId": "org.lumendrop.visualizer",
   "productName": "LumenDrop",
+  "electronVersion": "35.1.5",
   "copyright": "Copyright © 2026 LumenDrop Contributors (MIT)",
   "directories": {
     "output": "release"
@@ -8,7 +9,7 @@
   "files": [
     "dist/**/*",
     "electron/**/*",
-    "public/pwa-512x512.png",
+    "public/**/*",
     "package.json"
   ],
   "fileAssociations": [
