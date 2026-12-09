@@ -14,6 +14,11 @@ An **open-source (MIT)** MilkDrop WebGL2 / WebGPU music visualizer with FSR-styl
 
 Most browser music visualizers feel like a 2009 tech demo running at 24fps in a tiny box. **LumenDrop** treats your audio player like a mini rendering rig: Butterchurn's **1,754 MilkDrop presets** feed straight into a modern GPU compositor with WebGPU render/compute support (and rock-solid WebGL2 fallback), AMD FSR-inspired upscaling, frame interpolation, batched GPU particles, and live on-shader lyrics that physically melt into the MilkDrop feedback loop when a bar finishes.
 
+
+
+but you have to be careful with this, FSR is heavy. Gemini is absolutely lying to y'all 😭
+AND DONT BLAME ME I DIDNT DO IT ✋💀🤚
+
 ---
 
 ## The Loadout
@@ -132,10 +137,18 @@ Push to `main` and enable **Settings → Pages → Source: GitHub Actions** — 
 
 ---
 
+## Note to all
+
+LumenDrop has specific bugs wandering around.
+if you find a bug, contact me on my email but don't spam me.
+
+---
+
 ## Open Source & License
 
 LumenDrop is **100% open source** under the **[MIT License](./LICENSE)** — fork it, mod the shaders, host your own static build on GitHub Pages, or ship new features via pull requests.  
 Check out **[CONTRIBUTING.md](./CONTRIBUTING.md)** for dev setup and where each subsystem lives.
+if someone uses this website's video feature as a background for a commercial, ain't blaming them ¯\_(ツ)_/¯
 
 ---
 
