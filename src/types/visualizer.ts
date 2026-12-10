@@ -163,6 +163,7 @@ export interface LyricLine {
 export type LyricsStyle = 'cinematic' | 'subtitle' | 'minimal';
 export type LyricsPosition = 'bottom' | 'center';
 export type LyricsAnimationType = 'classic' | 'brat' | 'karaoke' | 'shaking' | 'custom';
+export type BratThemeId = 'white' | 'green' | 'mirror';
 
 export type TextAnimatorPresetId =
   | 'wave'
@@ -255,6 +256,10 @@ export interface LyricsSettings {
   style: LyricsStyle;
   position: LyricsPosition;
   animation: LyricsAnimationType;
+  bratTheme: BratThemeId;
+  bratBgColor: string;
+  bratTextColor: string;
+  bratMirror: boolean;
   offsetMs: number;
   holdDelayMs: number;
   showTranslation: boolean;
@@ -305,6 +310,11 @@ export interface FontPresetOption {
 
 export const BUILT_IN_FONT_PRESETS: FontPresetOption[] = [
   {
+    id: 'archivo-narrow',
+    label: 'Archivo Narrow (Brat)',
+    fontFamily: '"Archivo Narrow", "Arial Narrow", "Nimbus Sans Narrow", Arial, sans-serif',
+  },
+  {
     id: 'jakarta',
     label: 'Jakarta Sans',
     fontFamily: '"Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif',
@@ -333,6 +343,11 @@ export const BUILT_IN_FONT_PRESETS: FontPresetOption[] = [
     id: 'jetbrains',
     label: 'JetBrains Mono',
     fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, monospace',
+  },
+  {
+    id: 'arial',
+    label: 'Arial Sans',
+    fontFamily: 'Arial, Helvetica, sans-serif',
   },
 ];
 

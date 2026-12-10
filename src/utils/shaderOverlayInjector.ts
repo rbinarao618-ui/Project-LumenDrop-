@@ -1,6 +1,7 @@
 import type { ButterchurnVisualizer } from 'butterchurn';
 import type { AudioReactiveFeatures } from '../types/graphics';
 import type {
+  BratThemeId,
   CustomFontSettings,
   LyricLine,
   LyricsAnimationType,
@@ -64,7 +65,58 @@ interface ActivePhraseSnapshot {
   style: LyricsStyle;
   position: LyricsPosition;
   animation: LyricsAnimationType;
+  bratTheme: BratThemeId;
+  bratBgColor: string;
+  bratTextColor: string;
+  bratMirror: boolean;
+  lyricsFontRevision: number;
   showTranslation: boolean;
+}
+
+function parseHexRgb(hex: string): [number, number, number] {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim());
+  if (!m) return [255, 255, 255];
+  return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+}
+
+function getRelativeLuminance(hex: string): number {
+  const [r, g, b] = parseHexRgb(hex);
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+}
+
+function resolveBratColors(phrase: ActivePhraseSnapshot): {
+  bgColor: string;
+  isTransparentBg: boolean;
+  inkColor: string;
+  inkLuma: number;
+} {
+  const rawBg = phrase.bratBgColor?.trim();
+  const bgColor =
+    rawBg === 'transparent'
+      ? 'transparent'
+      : rawBg && /^#[0-9a-f]{6}$/i.test(rawBg)
+      ? rawBg
+      : phrase.bratTheme === 'green'
+      ? '#8ace00'
+      : '#ffffff';
+  const isTransparentBg = bgColor === 'transparent';
+
+  const rawText = phrase.bratTextColor?.trim();
+  let inkColor: string;
+  if (rawText && rawText !== 'auto' && /^#[0-9a-f]{6}$/i.test(rawText)) {
+    inkColor = rawText;
+  } else if (isTransparentBg) {
+    inkColor = '#ffffff';
+  } else {
+    inkColor = getRelativeLuminance(bgColor) > 0.44 ? '#000000' : '#ffffff';
+  }
+
+  return {
+    bgColor,
+    isTransparentBg,
+    inkColor,
+    inkLuma: getRelativeLuminance(inkColor),
+  };
 }
 
 export class ShaderOverlayInjector {
@@ -74,6 +126,10 @@ export class ShaderOverlayInjector {
 
   private canvas2d: HTMLCanvasElement;
   private ctx2d: CanvasRenderingContext2D;
+  private bratTextCanvas: HTMLCanvasElement | null = null;
+  private bratTextCtx: CanvasRenderingContext2D | null = null;
+  private bratBlurFallbackCanvas: HTMLCanvasElement | null = null;
+  private bratBlurFallbackCtx: CanvasRenderingContext2D | null = null;
   private texture: WebGLTexture | null = null;
   private sampler: WebGLSampler | null = null;
   private glslRunner: GlslTextEffectRunner;
@@ -241,12 +297,22 @@ export class ShaderOverlayInjector {
               style: lyricsSettings.style,
               position: lyricsSettings.position,
               animation: lyricsSettings.animation,
+              bratTheme: lyricsSettings.bratTheme ?? 'white',
+              bratBgColor:
+                lyricsSettings.bratBgColor ??
+                (lyricsSettings.bratTheme === 'green' ? '#8ace00' : '#ffffff'),
+              bratTextColor: lyricsSettings.bratTextColor ?? 'auto',
+              bratMirror:
+                typeof lyricsSettings.bratMirror === 'boolean'
+                  ? lyricsSettings.bratMirror
+                  : lyricsSettings.bratTheme === 'mirror',
+              lyricsFontRevision: customFonts.lyricsShader.revision,
               showTranslation: lyricsSettings.showTranslation,
             };
 
             const isContinuousAnimation = lyricsSettings.animation !== 'classic';
             lyricKey = isContinuousAnimation
-              ? `anim:${lyricsSettings.animation}:${activeIdx}:${visibleCount}:${Math.round((nowSeconds ?? syncedTime) * 60)}`
+              ? `anim:${lyricsSettings.animation}:${nextPhrase.bratBgColor}:${nextPhrase.bratTextColor}:${nextPhrase.bratMirror}:${lyricsSettings.style}:${lyricsSettings.position}:${lyricsFont}:${customFonts.lyricsShader.revision}:${activeIdx}:${visibleCount}:${Math.round((nowSeconds ?? syncedTime) * 60)}`
               : `${activeIdx}:${visibleCount}:${line.text}:${lyricsSettings.style}:${lyricsSettings.position}:${lyricsSettings.showTranslation}:${lyricsFont}:${customFonts.lyricsShader.revision}`;
           }
         }
@@ -404,110 +470,309 @@ export class ShaderOverlayInjector {
     ctx.restore();
   }
 
+  private ensureBratTextLayer(width: number, height: number): CanvasRenderingContext2D | null {
+    if (!this.bratTextCanvas) {
+      this.bratTextCanvas = document.createElement('canvas');
+      this.bratTextCtx = this.bratTextCanvas.getContext('2d');
+    }
+    if (this.bratTextCanvas.width !== width || this.bratTextCanvas.height !== height) {
+      this.bratTextCanvas.width = Math.max(1, width);
+      this.bratTextCanvas.height = Math.max(1, height);
+    }
+    return this.bratTextCtx;
+  }
+
+  private ensureBratBlurFallbackLayer(width: number, height: number): CanvasRenderingContext2D | null {
+    if (!this.bratBlurFallbackCanvas) {
+      this.bratBlurFallbackCanvas = document.createElement('canvas');
+      this.bratBlurFallbackCtx = this.bratBlurFallbackCanvas.getContext('2d');
+    }
+    if (
+      this.bratBlurFallbackCanvas.width !== width ||
+      this.bratBlurFallbackCanvas.height !== height
+    ) {
+      this.bratBlurFallbackCanvas.width = Math.max(1, width);
+      this.bratBlurFallbackCanvas.height = Math.max(1, height);
+    }
+    return this.bratBlurFallbackCtx;
+  }
+
   /**
-   * Charli XCX "brat"-inspired typography:
-   * Signature #8ACE00 acid-lime backdrop card, condensed lowercase black lettering,
-   * snappy word-slam pop and subtle low-res halation softness.
+   * Jalpan04/brat-text-generator inspired typography:
+   * - White (#FFFFFF), Green (#8ACE00), and Mirror Remix (left-aligned scaleX(-1)) themes
+   * - Binary-search textFit font sizing at tight line-height 1.0
+   * - Wall-to-wall justified word spacing (text-align: justify; text-align-last: justify)
+   * - Condensed Archivo/Arial Narrow lowercase ink with low-res Gaussian blur pass
    */
   private drawBratLyrics(width: number, height: number, phrase: ActivePhraseSnapshot): void {
     const ctx = this.ctx2d;
-    const { line, visibleCount, wordProgress, style, position, showTranslation } = phrase;
+    const {
+      line,
+      visibleCount,
+      wordProgress,
+      style,
+      position,
+      bratMirror,
+      bratTheme,
+      lyricsFontRevision,
+      showTranslation,
+    } = phrase;
     const words = line.words.slice(0, visibleCount);
     if (words.length === 0) return;
 
+    const { bgColor, isTransparentBg, inkColor, inkLuma } = resolveBratColors(phrase);
+    const isMirror = Boolean(bratMirror || bratTheme === 'mirror');
+
     const isPortrait = height > width;
     const shortEdge = Math.min(width, height);
-    const maxBoxWidth = width * (isPortrait ? 0.86 : 0.72);
-    const baseFontSize = this.computeBaseFontSize(style, shortEdge, 1.05);
-    const bratFont = `"Arial Narrow", "Roboto Condensed", "Archivo", "Oswald", ${this.pendingLyricsFont}`;
+    const sizeScale = style === 'cinematic' ? 1.0 : style === 'subtitle' ? 0.86 : 0.72;
+
+    // Desktop matches 600x400 / 3:2 card proportions; mobile portrait matches 400x400 square
+    const cardW = isPortrait
+      ? Math.round(Math.min(width * 0.82, shortEdge * 0.82) * sizeScale)
+      : Math.round(Math.min(width * 0.62, shortEdge * 0.72 * sizeScale));
+    const cardH = isPortrait
+      ? cardW
+      : Math.round(Math.min(height * 0.56, cardW * 0.68));
+
+    const padX = Math.max(12, Math.round(cardW * 0.048));
+    const padY = Math.max(12, Math.round(cardH * 0.062));
+    const innerW = Math.max(48, cardW - padX * 2);
+    const innerH = Math.max(48, cardH - padY * 2);
+
+    const offCtx = this.ensureBratTextLayer(cardW, cardH);
+    if (!offCtx || !this.bratTextCanvas) return;
+
+    // Respect user-selected / uploaded Lyrics Shader font when chosen; default to authentic Archivo/Arial Narrow
+    const defaultBratFont = `"Archivo Narrow", "Arial Narrow", "Nimbus Sans Narrow", "Liberation Sans Narrow", Arial, sans-serif`;
+    const usingUserCustomFont = lyricsFontRevision > 0;
+    const bratFont = usingUserCustomFont ? this.pendingLyricsFont : defaultBratFont;
+    const isNarrowFontFamily =
+      !usingUserCustomFont ||
+      /archivo narrow|arial narrow|nimbus sans narrow|liberation sans narrow/i.test(
+        this.pendingLyricsFont
+      );
+
+    let xScale = 1.0;
+    if (isNarrowFontFamily) {
+      offCtx.save();
+      offCtx.font = `400 100px ${bratFont}`;
+      const narrowSampleW = offCtx.measureText('hamburgefonstiv').width;
+      offCtx.font = '400 100px Arial, sans-serif';
+      const fallbackSampleW = offCtx.measureText('hamburgefonstiv').width || narrowSampleW;
+      offCtx.restore();
+      xScale = narrowSampleW / fallbackSampleW < 0.88 ? 0.96 : 0.8;
+    }
 
     const lowerWords = words.map((w) => w.text.toLowerCase());
-    const beatSquish =
-      1 +
-      Math.max(0, 1 - wordProgress * 4.2) * 0.1 +
-      this.pendingAudio.beatImpulse * 0.08;
 
-    ctx.save();
-    ctx.font = `600 ${baseFontSize}px ${bratFont}`;
+    interface BratToken {
+      text: string;
+      rawWidth: number;
+      scaledWidth: number;
+      isLatest: boolean;
+    }
 
-    // Wrap lowercase words into balanced brat lines
-    const wrappedLines: Array<Array<{ text: string; isLatest: boolean }>> = [];
-    let currentLine: Array<{ text: string; isLatest: boolean }> = [];
-    let currentLineWidth = 0;
-    const spaceW = ctx.measureText(' ').width * 0.88;
-    const wrapLimit = maxBoxWidth * 0.86;
+    const layoutAtSize = (fontSize: number): {
+      rows: BratToken[][];
+      lineHeight: number;
+      minGap: number;
+      fits: boolean;
+    } => {
+      offCtx.font = `400 ${fontSize}px ${bratFont}`;
+      const minGap = Math.max(2, offCtx.measureText(' ').width * xScale * 0.92);
+      const rows: BratToken[][] = [];
+      let currentRow: BratToken[] = [];
+      let currentRowWidth = 0;
+      let wordOverflow = false;
 
-    for (let i = 0; i < lowerWords.length; i++) {
-      const word = lowerWords[i];
-      const wWidth = ctx.measureText(word).width * 0.86;
-      const nextWidth = currentLine.length === 0 ? wWidth : currentLineWidth + spaceW + wWidth;
-      if (currentLine.length > 0 && nextWidth > wrapLimit) {
-        wrappedLines.push(currentLine);
-        currentLine = [{ text: word, isLatest: i === lowerWords.length - 1 }];
-        currentLineWidth = wWidth;
+      for (let i = 0; i < lowerWords.length; i++) {
+        const text = lowerWords[i];
+        const rawWidth = Math.max(1, offCtx.measureText(text).width);
+        const scaledWidth = rawWidth * xScale;
+        if (scaledWidth > innerW) {
+          wordOverflow = true;
+        }
+        const nextWidth = currentRow.length === 0 ? scaledWidth : currentRowWidth + minGap + scaledWidth;
+        if (currentRow.length > 0 && nextWidth > innerW) {
+          rows.push(currentRow);
+          currentRow = [{ text, rawWidth, scaledWidth, isLatest: i === lowerWords.length - 1 }];
+          currentRowWidth = scaledWidth;
+        } else {
+          currentRow.push({ text, rawWidth, scaledWidth, isLatest: i === lowerWords.length - 1 });
+          currentRowWidth = nextWidth;
+        }
+      }
+      if (currentRow.length > 0) rows.push(currentRow);
+
+      const lineHeight = fontSize * 1.02;
+      const totalH = rows.length * lineHeight;
+      const fits = !wordOverflow && totalH <= innerH;
+      return { rows, lineHeight, minGap, fits };
+    };
+
+    // Binary search textFit (matches textFit({ alignVert: true, minFontSize: 16, maxFontSize: 150, multiLine: true }))
+    const minFontSize = 14;
+    const maxFontSize = Math.max(minFontSize + 4, Math.min(220, Math.round(innerH * 0.88)));
+    let low = minFontSize;
+    let high = maxFontSize;
+    let bestFontSize = minFontSize;
+    let bestLayout = layoutAtSize(minFontSize);
+
+    while (low <= high) {
+      const mid = (low + high) >> 1;
+      const attempt = layoutAtSize(mid);
+      if (attempt.fits) {
+        bestFontSize = mid;
+        bestLayout = attempt;
+        low = mid + 1;
       } else {
-        currentLine.push({ text: word, isLatest: i === lowerWords.length - 1 });
-        currentLineWidth = nextWidth;
+        high = mid - 1;
       }
     }
-    if (currentLine.length > 0) wrappedLines.push(currentLine);
 
-    const lineWidths = wrappedLines.map((row) =>
-      row.reduce((sum, item, idx) => {
-        const w = ctx.measureText(item.text).width * 0.86;
-        return sum + w + (idx > 0 ? spaceW : 0);
-      }, 0)
-    );
-    const maxMeasuredW = Math.max(120, ...lineWidths);
-    const lineHeight = baseFontSize * 1.14;
-    const textBlockH = wrappedLines.length * lineHeight;
-    const padX = Math.max(22, baseFontSize * 0.65);
-    const padY = Math.max(16, baseFontSize * 0.45);
-    const boxW = Math.min(maxBoxWidth, maxMeasuredW + padX * 2);
-    const boxH = textBlockH + padY * 2;
+    // Render ink text onto offscreen layer with authentic low-res Gaussian blur
+    offCtx.clearRect(0, 0, cardW, cardH);
+    offCtx.save();
+    const supportsCtxFilter = typeof offCtx.filter === 'string';
+    const blurPx = Math.max(1.15, Math.min(3.3, cardW * 0.0052));
+    if (supportsCtxFilter) {
+      offCtx.filter = `blur(${blurPx.toFixed(2)}px)`;
+    }
+
+    offCtx.font = `400 ${bestFontSize}px ${bratFont}`;
+    offCtx.fillStyle = inkColor;
+    offCtx.textBaseline = 'middle';
+    offCtx.textAlign = 'left';
+
+    const { rows, lineHeight, minGap } = bestLayout;
+    const blockH = rows.length * lineHeight;
+    const startY = cardH / 2 - blockH / 2 + lineHeight / 2;
+
+    if (isMirror) {
+      // "completely different" remix mode: left-aligned horizontally mirrored (scaleX(-1))
+      offCtx.translate(cardW / 2, 0);
+      offCtx.scale(-1, 1);
+      offCtx.translate(-cardW / 2, 0);
+    }
+
+    for (let r = 0; r < rows.length; r++) {
+      const row = rows[r];
+      const rowY = startY + r * lineHeight;
+      const sumWordsW = row.reduce((acc, tok) => acc + tok.scaledWidth, 0);
+
+      if (isMirror) {
+        let cursorX = padX;
+        const rowFitScale =
+          sumWordsW + minGap * Math.max(0, row.length - 1) > innerW
+            ? innerW / Math.max(1, sumWordsW + minGap * Math.max(0, row.length - 1))
+            : 1;
+        for (let c = 0; c < row.length; c++) {
+          const tok = row[c];
+          const drawW = tok.scaledWidth * rowFitScale;
+          const pop = tok.isLatest ? 1 + Math.max(0, 1 - wordProgress * 4.5) * 0.06 : 1;
+          offCtx.save();
+          offCtx.translate(cursorX + drawW / 2, rowY);
+          offCtx.scale(xScale * rowFitScale * pop, pop);
+          offCtx.fillText(tok.text, -tok.rawWidth / 2, 0);
+          offCtx.restore();
+          cursorX += drawW + minGap * rowFitScale;
+        }
+      } else if (row.length >= 2) {
+        // Wall-to-wall justify (text-align: justify; text-align-last: justify)
+        const totalSlack = innerW - sumWordsW;
+        if (totalSlack >= 0) {
+          const gap = totalSlack / (row.length - 1);
+          let cursorX = padX;
+          for (let c = 0; c < row.length; c++) {
+            const tok = row[c];
+            const pop = tok.isLatest ? 1 + Math.max(0, 1 - wordProgress * 4.5) * 0.06 : 1;
+            offCtx.save();
+            offCtx.translate(cursorX + tok.scaledWidth / 2, rowY);
+            offCtx.scale(xScale * pop, pop);
+            offCtx.fillText(tok.text, -tok.rawWidth / 2, 0);
+            offCtx.restore();
+            cursorX += tok.scaledWidth + gap;
+          }
+        } else {
+          // Squeeze slightly to fit innerW if tight
+          const squeeze = innerW / Math.max(1, sumWordsW + minGap * (row.length - 1));
+          let cursorX = padX;
+          for (let c = 0; c < row.length; c++) {
+            const tok = row[c];
+            const drawW = tok.scaledWidth * squeeze;
+            const pop = tok.isLatest ? 1 + Math.max(0, 1 - wordProgress * 4.5) * 0.06 : 1;
+            offCtx.save();
+            offCtx.translate(cursorX + drawW / 2, rowY);
+            offCtx.scale(xScale * squeeze * pop, pop);
+            offCtx.fillText(tok.text, -tok.rawWidth / 2, 0);
+            offCtx.restore();
+            cursorX += drawW + minGap * squeeze;
+          }
+        }
+      } else {
+        // Single word row: center standalone word (e.g. "brat"), left-align orphan row in multiline block
+        const tok = row[0];
+        const fitScale = tok.scaledWidth > innerW ? innerW / tok.scaledWidth : 1;
+        const drawW = tok.scaledWidth * fitScale;
+        const pop = tok.isLatest ? 1 + Math.max(0, 1 - wordProgress * 4.5) * 0.06 : 1;
+        const centerX = rows.length === 1 ? cardW / 2 : padX + drawW / 2;
+        offCtx.save();
+        offCtx.translate(centerX, rowY);
+        offCtx.scale(xScale * fitScale * pop, pop);
+        offCtx.fillText(tok.text, -tok.rawWidth / 2, 0);
+        offCtx.restore();
+      }
+    }
+
+    offCtx.restore();
+
+    // Draw Brat cover card (or transparent text directly) onto main overlay canvas
+    const beatScale =
+      1 +
+      Math.max(0, 1 - wordProgress * 5.0) * 0.035 +
+      this.pendingAudio.beatImpulse * 0.03;
 
     const bandCenterY =
-      position === 'center' ? height * 0.5 : height * (isPortrait ? 0.78 : 0.8);
+      position === 'center'
+        ? height * 0.5
+        : Math.min(height * 0.72, height - cardH / 2 - shortEdge * 0.065);
 
-    // Subtle brat card scale slam on word onset & bass pulse
+    ctx.save();
     ctx.translate(width / 2, bandCenterY);
-    ctx.scale(beatSquish, 1 + (beatSquish - 1) * 0.85);
+    ctx.scale(beatScale, beatScale);
 
-    // Acid-lime backdrop with soft edge halation
-    ctx.shadowColor = 'rgba(138, 206, 0, 0.72)';
-    ctx.shadowBlur = 18;
-    ctx.fillStyle = '#8ACE00';
-    ctx.fillRect(-boxW / 2, -boxH / 2, boxW, boxH);
+    if (!isTransparentBg) {
+      // Sharp unrounded cover background in any selected color
+      ctx.fillStyle = bgColor;
+      ctx.fillRect(-cardW / 2, -cardH / 2, cardW, cardH);
 
-    // Crisp low-res anti-aliased dark ink text
-    ctx.shadowColor = 'rgba(9, 10, 4, 0.35)';
-    ctx.shadowBlur = 2.4;
-    ctx.fillStyle = '#090b04';
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left';
+      // Clip softly inside card rectangle when a card background is drawn
+      ctx.beginPath();
+      ctx.rect(-cardW / 2, -cardH / 2, cardW, cardH);
+      ctx.clip();
+    } else {
+      // Subtle contrast halo when background is transparent over live MilkDrop visuals
+      ctx.shadowColor =
+        inkLuma > 0.44 ? 'rgba(0, 0, 0, 0.58)' : 'rgba(255, 255, 255, 0.42)';
+      ctx.shadowBlur = Math.max(6, Math.round(shortEdge * 0.014));
+    }
 
-    const startY = -textBlockH / 2 + lineHeight / 2;
-    for (let r = 0; r < wrappedLines.length; r++) {
-      const row = wrappedLines[r];
-      const rowW = lineWidths[r];
-      let cursorX = -rowW / 2;
-      const rowY = startY + r * lineHeight;
-
-      for (let c = 0; c < row.length; c++) {
-        const token = row[c];
-        const rawW = ctx.measureText(token.text).width;
-        const compressedW = rawW * 0.86;
-        const popScale = token.isLatest
-          ? 1 + Math.max(0, 1 - wordProgress * 3.8) * 0.16
-          : 1;
-
-        ctx.save();
-        ctx.translate(cursorX + compressedW / 2, rowY);
-        ctx.scale(0.86 * popScale, 1.03 * popScale);
-        ctx.fillText(token.text, -rawW / 2, 0);
-        ctx.restore();
-
-        cursorX += compressedW + spaceW;
+    if (supportsCtxFilter) {
+      ctx.drawImage(this.bratTextCanvas, -cardW / 2, -cardH / 2, cardW, cardH);
+    } else {
+      // Cross-browser low-res bilinear softening fallback for WebKit without ctx.filter
+      const lowW = Math.max(24, Math.round(cardW * 0.56));
+      const lowH = Math.max(24, Math.round(cardH * 0.56));
+      const fallbackCtx = this.ensureBratBlurFallbackLayer(lowW, lowH);
+      if (fallbackCtx && this.bratBlurFallbackCanvas) {
+        fallbackCtx.clearRect(0, 0, lowW, lowH);
+        fallbackCtx.imageSmoothingEnabled = true;
+        fallbackCtx.drawImage(this.bratTextCanvas, 0, 0, lowW, lowH);
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(this.bratBlurFallbackCanvas, -cardW / 2, -cardH / 2, cardW, cardH);
+      } else {
+        ctx.drawImage(this.bratTextCanvas, -cardW / 2, -cardH / 2, cardW, cardH);
       }
     }
 
@@ -516,8 +781,8 @@ export class ShaderOverlayInjector {
     if (showTranslation && line.translation) {
       this.drawTranslationLine(
         width,
-        bandCenterY + boxH / 2 - baseFontSize * 0.35,
-        baseFontSize,
+        bandCenterY + cardH / 2 + shortEdge * 0.02,
+        Math.max(20, Math.min(38, bestFontSize * 0.75)),
         width * 0.85,
         line.translation
       );
@@ -949,12 +1214,16 @@ export class ShaderOverlayInjector {
     gl.blendEquation(gl.FUNC_ADD);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
-    const accent: [number, number, number] =
-      this.pendingPhrase?.animation === 'brat'
-        ? [0.541, 0.808, 0.0]
-        : this.pendingPhrase?.animation === 'karaoke'
-        ? [0.22, 0.74, 0.97]
-        : [0.96, 0.62, 0.04];
+    let accent: [number, number, number];
+    if (this.pendingPhrase?.animation === 'brat') {
+      const { bgColor, isTransparentBg, inkColor } = resolveBratColors(this.pendingPhrase);
+      const [r, g, b] = parseHexRgb(isTransparentBg ? inkColor : bgColor);
+      accent = [r / 255, g / 255, b / 255];
+    } else if (this.pendingPhrase?.animation === 'karaoke') {
+      accent = [0.22, 0.74, 0.97];
+    } else {
+      accent = [0.96, 0.62, 0.04];
+    }
 
     this.glslRunner.drawOverlay(this.texture, this.sampler, {
       width: Math.max(1, texsizeX),

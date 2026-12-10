@@ -55,8 +55,8 @@ void main() {
   },
   {
     id: 'bratAcid',
-    label: 'Brat Acid',
-    description: 'Low-res halation softness + lime edge glow + grain',
+    label: 'Brat Cover',
+    description: 'Low-res halation softness + theme-matched edge glow + grain',
     defaultDialect: 'desktop',
     fragmentSource: `#version 330 core
 in vec2 vUv;
@@ -68,6 +68,7 @@ uniform float uTime;
 uniform float uBass;
 uniform float uBeat;
 uniform float uIntensity;
+uniform vec3 uAccentColor;
 
 float hash12(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -76,7 +77,7 @@ float hash12(vec2 p) {
 }
 
 void main() {
-  vec2 px = (1.1 + uBass * 1.4) * uIntensity / max(uResolution, vec2(1.0));
+  vec2 px = (0.85 + uBass * 0.9) * uIntensity / max(uResolution, vec2(1.0));
   vec4 c = texture(uTexture, vUv);
   vec4 blur = (
     texture(uTexture, vUv + vec2(px.x, 0.0)) +
@@ -85,10 +86,10 @@ void main() {
     texture(uTexture, vUv - vec2(0.0, px.y))
   ) * 0.25;
 
-  float grain = (hash12(vUv * uResolution + fract(uTime * 17.0) * 97.0) - 0.5) * 0.06 * uIntensity;
-  vec4 mixed = mix(c, blur, clamp(0.42 * uIntensity, 0.0, 0.85));
-  vec3 limeAura = vec3(0.541, 0.808, 0.0) * max(0.0, blur.a - c.a) * (0.65 + uBeat * 0.7) * uIntensity;
-  fragColor = vec4(clamp(mixed.rgb + grain * mixed.a + limeAura, 0.0, 1.0), clamp(max(c.a, blur.a * 0.65), 0.0, 1.0));
+  float grain = (hash12(vUv * uResolution + fract(uTime * 17.0) * 97.0) - 0.5) * 0.04 * uIntensity;
+  vec4 mixed = mix(c, blur, clamp(0.18 * uIntensity, 0.0, 0.45));
+  vec3 edgeAura = uAccentColor * max(0.0, blur.a - c.a) * (0.45 + uBeat * 0.5) * uIntensity;
+  fragColor = vec4(clamp(mixed.rgb + grain * mixed.a + edgeAura, 0.0, 1.0), clamp(max(c.a, blur.a * 0.5), 0.0, 1.0));
 }`,
   },
   {

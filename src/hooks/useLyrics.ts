@@ -30,12 +30,24 @@ function createDefaultLyricsSettings(): LyricsSettings {
     style: 'cinematic',
     position: 'bottom',
     animation: 'classic',
+    bratTheme: 'white',
+    bratBgColor: '#ffffff',
+    bratTextColor: 'auto',
+    bratMirror: false,
     offsetMs: 0,
     holdDelayMs: 300,
     showTranslation: true,
     animator: { ...DEFAULT_TEXT_ANIMATOR_CONFIG },
     glslEffect: { ...DEFAULT_GLSL_TEXT_EFFECT_CONFIG },
   };
+}
+
+function sanitizeColorSetting(value: unknown, allowTransparentOrAuto: 'transparent' | 'auto', fallback: string): string {
+  if (typeof value !== 'string') return fallback;
+  const trimmed = value.trim();
+  if (trimmed === allowTransparentOrAuto) return trimmed;
+  if (/^#[0-9a-f]{6}$/i.test(trimmed)) return trimmed.toLowerCase();
+  return fallback;
 }
 
 function loadInitialLyricsSettings(): LyricsSettings {
@@ -45,9 +57,21 @@ function loadInitialLyricsSettings(): LyricsSettings {
     const raw = window.localStorage.getItem(LYRICS_SETTINGS_STORAGE_KEY);
     if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<LyricsSettings>;
+    const validBratTheme =
+      parsed.bratTheme === 'white' || parsed.bratTheme === 'green' || parsed.bratTheme === 'mirror'
+        ? parsed.bratTheme
+        : defaults.bratTheme;
+    const fallbackBg = validBratTheme === 'green' ? '#8ace00' : '#ffffff';
     return {
       ...defaults,
       ...parsed,
+      bratTheme: validBratTheme,
+      bratBgColor: sanitizeColorSetting(parsed.bratBgColor, 'transparent', fallbackBg),
+      bratTextColor: sanitizeColorSetting(parsed.bratTextColor, 'auto', 'auto'),
+      bratMirror:
+        typeof parsed.bratMirror === 'boolean'
+          ? parsed.bratMirror
+          : validBratTheme === 'mirror',
       offsetMs: 0,
       animator: {
         ...defaults.animator,

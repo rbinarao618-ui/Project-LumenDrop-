@@ -697,6 +697,13 @@ export default function App() {
           artist={titleStamp.artist}
           title={titleStamp.title}
           lyricsFontLabel={customFonts.fonts.lyricsShader.label}
+          lyricsFontFamily={customFonts.fonts.lyricsShader.fontFamily}
+          lyricsFontRevision={customFonts.fonts.lyricsShader.revision}
+          isUploadedLyricsFont={Boolean(customFonts.fonts.lyricsShader.uploadedFileName)}
+          onSelectLyricsFont={(label, fontFamily) =>
+            customFonts.selectPresetFont('lyricsShader', label, fontFamily)
+          }
+          onResetLyricsFont={() => customFonts.resetTargetFont('lyricsShader')}
           onUploadLyricsFont={(file) => customFonts.uploadFontFile('lyricsShader', file)}
           onOpenFontSettings={() => {
             setLyricsOpen(false);

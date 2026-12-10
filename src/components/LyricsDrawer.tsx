@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { LyricsControls } from '../hooks/useLyrics';
 import {
+  BUILT_IN_FONT_PRESETS,
   DEFAULT_GLSL_TEXT_EFFECT_CONFIG,
   DEFAULT_TEXT_ANIMATOR_CONFIG,
   type GlslDialect,
@@ -39,6 +40,11 @@ interface LyricsDrawerProps {
   artist: string;
   title: string;
   lyricsFontLabel: string;
+  lyricsFontFamily: string;
+  lyricsFontRevision: number;
+  isUploadedLyricsFont: boolean;
+  onSelectLyricsFont: (label: string, fontFamily: string) => void;
+  onResetLyricsFont: () => void;
   onUploadLyricsFont: (file: File) => Promise<void>;
   onOpenFontSettings: () => void;
   glslCompileStatus?: GlslCompileStatus;
@@ -61,7 +67,7 @@ function getSafeLrcRedUrl(url?: string): string {
 
 const ANIMATION_OPTIONS: Array<{ id: LyricsAnimationType; label: string; hint: string }> = [
   { id: 'classic', label: 'Classic', hint: 'Cumulative MilkDrop reveal' },
-  { id: 'brat', label: 'Brat', hint: 'Acid-lime #8ACE00 lowercase pop' },
+  { id: 'brat', label: 'Brat', hint: 'Justified blurry cover · custom color & font' },
   { id: 'karaoke', label: 'Karaoke', hint: 'Pixel sweep fill + bounce cue' },
   { id: 'shaking', label: 'Shaking', hint: 'Audio-reactive jittering letters' },
   { id: 'custom', label: 'Custom', hint: 'Text Animator + GLSL shader' },
@@ -92,6 +98,11 @@ export function LyricsDrawer({
   artist,
   title,
   lyricsFontLabel,
+  lyricsFontFamily,
+  lyricsFontRevision,
+  isUploadedLyricsFont,
+  onSelectLyricsFont,
+  onResetLyricsFont,
   onUploadLyricsFont,
   onOpenFontSettings,
   glslCompileStatus,
@@ -381,6 +392,219 @@ export function LyricsDrawer({
               </div>
             </div>
 
+            {animation === 'brat' && (() => {
+              const bratBg = lyrics.settings.bratBgColor ?? '#ffffff';
+              const bratText = lyrics.settings.bratTextColor ?? 'auto';
+              const bratMirror = Boolean(
+                lyrics.settings.bratMirror ?? lyrics.settings.bratTheme === 'mirror'
+              );
+              const isTransparent = bratBg === 'transparent';
+              const colorInputBg = isTransparent ? '#8ace00' : bratBg;
+              const isWhitePreset = !isTransparent && bratBg.toLowerCase() === '#ffffff';
+              const isGreenPreset = !isTransparent && bratBg.toLowerCase() === '#8ace00';
+
+              // Compute effective auto text preview color
+              const autoInkPreview = isTransparent
+                ? '#ffffff'
+                : (() => {
+                    const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(bratBg);
+                    if (!m) return '#000000';
+                    const luma =
+                      (0.299 * parseInt(m[1], 16) +
+                        0.587 * parseInt(m[2], 16) +
+                        0.114 * parseInt(m[3], 16)) /
+                      255;
+                    return luma > 0.44 ? '#000000' : '#ffffff';
+                  })();
+              const colorInputInk = bratText === 'auto' ? autoInkPreview : bratText;
+
+              return (
+                <div className="flex flex-col gap-2 p-2.5 rounded-xl bg-white/[0.03] border border-white/10">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-zinc-300 whitespace-nowrap">
+                      Brat Cover
+                    </span>
+                    <div
+                      role="group"
+                      aria-label="Brat cover quick presets"
+                      className="grid grid-cols-4 gap-1 flex-1 max-w-[310px]"
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          lyrics.updateSettings({
+                            bratTheme: 'white',
+                            bratBgColor: '#ffffff',
+                            bratTextColor: 'auto',
+                          })
+                        }
+                        className={`min-h-[28px] px-1.5 rounded-md text-[11px] transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center gap-1 ${
+                          isWhitePreset
+                            ? 'bg-white text-black font-semibold'
+                            : 'bg-white/5 text-zinc-300 hover:text-zinc-50 hover:bg-white/10 font-medium'
+                        }`}
+                      >
+                        <span className="w-2.5 h-2.5 rounded-[2px] bg-white border border-zinc-400 shrink-0" />
+                        <span>White</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          lyrics.updateSettings({
+                            bratTheme: 'green',
+                            bratBgColor: '#8ace00',
+                            bratTextColor: 'auto',
+                          })
+                        }
+                        className={`min-h-[28px] px-1.5 rounded-md text-[11px] transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center gap-1 ${
+                          isGreenPreset
+                            ? 'bg-[#8ACE00] text-black font-semibold'
+                            : 'bg-white/5 text-zinc-300 hover:text-zinc-50 hover:bg-white/10 font-medium'
+                        }`}
+                      >
+                        <span className="w-2.5 h-2.5 rounded-[2px] bg-[#8ACE00] border border-[#72ac00] shrink-0" />
+                        <span>Green</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          lyrics.updateSettings({
+                            bratBgColor: 'transparent',
+                          })
+                        }
+                        className={`min-h-[28px] px-1.5 rounded-md text-[11px] transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center gap-1 ${
+                          isTransparent
+                            ? 'bg-zinc-100 text-zinc-950 font-semibold'
+                            : 'bg-white/5 text-zinc-300 hover:text-zinc-50 hover:bg-white/10 font-medium'
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="w-2.5 h-2.5 rounded-[2px] border border-zinc-400 shrink-0 bg-[linear-gradient(45deg,#71717a_25%,transparent_25%,transparent_75%,#71717a_75%),linear-gradient(45deg,#71717a_25%,transparent_25%,transparent_75%,#71717a_75%)] bg-[length:6px_6px] bg-[position:0_0,3px_3px]"
+                        />
+                        <span>Clear</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        aria-pressed={bratMirror}
+                        onClick={() =>
+                          lyrics.updateSettings({
+                            bratMirror: !bratMirror,
+                            bratTheme: !bratMirror
+                              ? 'mirror'
+                              : isGreenPreset
+                              ? 'green'
+                              : 'white',
+                          })
+                        }
+                        title="Horizontally flip text like Brat Remix"
+                        className={`min-h-[28px] px-1.5 rounded-md text-[11px] transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center gap-1 ${
+                          bratMirror
+                            ? 'bg-amber-400 text-zinc-950 font-semibold'
+                            : 'bg-white/5 text-zinc-300 hover:text-zinc-50 hover:bg-white/10 font-medium'
+                        }`}
+                      >
+                        <span className="inline-block scale-x-[-1] text-[10px]">b</span>
+                        <span>Mirror</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Custom Background & Text Color Pickers */}
+                  <div className="grid grid-cols-2 gap-2 pt-1 border-t border-white/10">
+                    <div className="flex items-center justify-between gap-1.5 bg-white/[0.03] border border-white/10 rounded-lg px-2 py-1">
+                      <span className="text-[11px] text-zinc-400">Card</span>
+                      <div className="flex items-center gap-1.5">
+                        <label
+                          className="relative w-6 h-6 rounded-md overflow-hidden border border-white/25 cursor-pointer shrink-0"
+                          title="Pick any card background color"
+                        >
+                          <input
+                            type="color"
+                            aria-label="Brat card background color"
+                            value={colorInputBg}
+                            onChange={(e) =>
+                              lyrics.updateSettings({
+                                bratBgColor: e.target.value.toLowerCase(),
+                              })
+                            }
+                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                          />
+                          <span
+                            className="block w-full h-full"
+                            style={{
+                              background: isTransparent
+                                ? 'repeating-conic-gradient(#52525b 0% 25%, #27272a 0% 50%) 50% / 8px 8px'
+                                : bratBg,
+                            }}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            lyrics.updateSettings({
+                              bratBgColor: isTransparent ? '#ffffff' : 'transparent',
+                            })
+                          }
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-mono uppercase cursor-pointer transition-colors ${
+                            isTransparent
+                              ? 'bg-zinc-100 text-zinc-950 font-semibold'
+                              : 'bg-white/5 hover:bg-white/10 text-zinc-300'
+                          }`}
+                        >
+                          {isTransparent ? 'Clear' : bratBg}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-1.5 bg-white/[0.03] border border-white/10 rounded-lg px-2 py-1">
+                      <span className="text-[11px] text-zinc-400">Text</span>
+                      <div className="flex items-center gap-1.5">
+                        <label
+                          className="relative w-6 h-6 rounded-md overflow-hidden border border-white/25 cursor-pointer shrink-0"
+                          title="Pick any text ink color"
+                        >
+                          <input
+                            type="color"
+                            aria-label="Brat text color"
+                            value={colorInputInk}
+                            onChange={(e) =>
+                              lyrics.updateSettings({
+                                bratTextColor: e.target.value.toLowerCase(),
+                              })
+                            }
+                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                          />
+                          <span
+                            className="block w-full h-full"
+                            style={{ backgroundColor: colorInputInk }}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            lyrics.updateSettings({
+                              bratTextColor: bratText === 'auto' ? colorInputInk : 'auto',
+                            })
+                          }
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-mono uppercase cursor-pointer transition-colors ${
+                            bratText === 'auto'
+                              ? 'bg-amber-400/20 text-amber-200 border border-amber-400/35'
+                              : 'bg-white/5 hover:bg-white/10 text-zinc-300'
+                          }`}
+                        >
+                          {bratText === 'auto' ? 'Auto' : bratText}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div
                 role="group"
@@ -497,12 +721,60 @@ export function LyricsDrawer({
               </div>
             </div>
 
-            {/* Shader Lyrics Font Quick Row */}
-            <div className="flex items-center justify-between gap-2 pt-1 border-t border-white/10">
-              <div className="flex items-center gap-1.5 min-w-0 text-xs text-zinc-300">
+            {/* Shader Lyrics Font Quick Selector */}
+            <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/10">
+              <div className="flex items-center gap-1.5 min-w-0 flex-1">
                 <Type className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span className="text-zinc-400 shrink-0">Font:</span>
-                <span className="font-medium text-zinc-100 truncate">{lyricsFontLabel}</span>
+                <select
+                  aria-label="Lyrics shader font"
+                  value={
+                    isUploadedLyricsFont
+                      ? '__uploaded__'
+                      : lyricsFontRevision === 0
+                      ? '__default__'
+                      : BUILT_IN_FONT_PRESETS.find((p) => p.fontFamily === lyricsFontFamily)?.id ??
+                        '__custom__'
+                  }
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === '__default__') {
+                      onResetLyricsFont();
+                      return;
+                    }
+                    const matched = BUILT_IN_FONT_PRESETS.find((p) => p.id === val);
+                    if (matched) {
+                      onSelectLyricsFont(matched.label, matched.fontFamily);
+                    }
+                  }}
+                  className="min-w-0 flex-1 min-h-[30px] px-2 rounded-lg bg-white/8 hover:bg-white/12 border border-white/10 text-xs text-zinc-100 focus:outline-none focus:border-amber-400/60 cursor-pointer truncate"
+                >
+                  <option value="__default__" className="bg-zinc-900 text-zinc-100">
+                    {animation === 'brat'
+                      ? 'Brat Default (Archivo Narrow)'
+                      : 'Default (Jakarta Sans)'}
+                  </option>
+                  {BUILT_IN_FONT_PRESETS.map((preset) => (
+                    <option
+                      key={preset.id}
+                      value={preset.id}
+                      className="bg-zinc-900 text-zinc-100"
+                    >
+                      {preset.label}
+                    </option>
+                  ))}
+                  {isUploadedLyricsFont && (
+                    <option value="__uploaded__" className="bg-zinc-900 text-amber-200">
+                      Uploaded: {lyricsFontLabel}
+                    </option>
+                  )}
+                  {!isUploadedLyricsFont &&
+                    lyricsFontRevision > 0 &&
+                    !BUILT_IN_FONT_PRESETS.some((p) => p.fontFamily === lyricsFontFamily) && (
+                      <option value="__custom__" className="bg-zinc-900 text-amber-200">
+                        Custom: {lyricsFontLabel}
+                      </option>
+                    )}
+                </select>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
@@ -511,15 +783,15 @@ export function LyricsDrawer({
                   title="Upload custom font (.ttf, .otf, .woff, .woff2)"
                   className="min-h-[30px] px-2.5 rounded-lg bg-white/8 hover:bg-white/14 border border-white/10 text-[11px] font-medium text-zinc-100 transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  Upload Font
+                  Upload
                 </button>
                 <button
                   type="button"
                   onClick={onOpenFontSettings}
                   title="Open all custom font presets in Settings"
-                  className="min-h-[30px] px-2.5 rounded-lg bg-white/5 hover:bg-white/12 border border-white/10 text-[11px] font-medium text-zinc-300 hover:text-zinc-50 transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[30px] px-2 rounded-lg bg-white/5 hover:bg-white/12 border border-white/10 text-[11px] font-medium text-zinc-300 hover:text-zinc-50 transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  All Fonts
+                  More
                 </button>
               </div>
             </div>
